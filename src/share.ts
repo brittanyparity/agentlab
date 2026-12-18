@@ -1,3 +1,11 @@
+import { sanitizeMapping, type NodeMapping } from "./mapping";
+
+export type ShareInstructions = {
+  role: string;
+  objective: string;
+  style: string;
+};
+
 export type NodeStatus = "idle" | "running" | "success" | "failed";
 
 export type FlowNode = {
@@ -9,6 +17,7 @@ export type FlowNode = {
   x: number;
   y: number;
   status: NodeStatus;
+  mapping?: NodeMapping;
 };
 
 export type FlowEdge = {
@@ -22,6 +31,7 @@ export type SharePayload = {
   description: string;
   nodes: Omit<FlowNode, "status">[];
   edges?: FlowEdge[];
+  instructions?: ShareInstructions;
 };
 
 export function defaultEdgesForNodes(nodes: { id: number }[]): FlowEdge[] {
@@ -76,16 +86,21 @@ export function createSharePayload(
   description: string,
   nodes: FlowNode[],
   edges?: FlowEdge[],
+  instructions?: ShareInstructions,
 ): SharePayload {
-  const cleanNodes = nodes.slice(0, MAX_NODES).map((node, index) => ({
-    id: Number(node.id) || index + 1,
-    title: clip(node.title),
-    subtitle: clip(node.subtitle),
-    icon: clip(node.icon, "✦"),
-    color: clip(node.color, "violet"),
-    x: Number.isFinite(node.x) ? Number(node.x) : 42,
-    y: Number.isFinite(node.y) ? Number(node.y) : 210,
-  }));
+  const cleanNodes = nodes.slice(0, MAX_NODES).map((node, index) => {
+    const mapping = sanitizeMapping(node.mapping);
+    return {
+      id: Number(node.id) || index + 1,
+      title: clip(node.title),
+      subtitle: clip(node.subtitle),
+      icon: clip(node.icon, "✦"),
+      color: clip(node.color, "violet"),
+      x: Number.isFinite(node.x) ? Number(node.x) : 42,
+      y: Number.isFinite(node.y) ? Number(node.y) : 210,
+      ...(mapping ? { mapping } : {}),
+    };
+  });
   const payload: SharePayload = {
     v: 1,
     name: clip(name, "Untitled agent"),
@@ -94,6 +109,13 @@ export function createSharePayload(
   };
   if (Array.isArray(edges)) {
     payload.edges = sanitizeEdges(edges, cleanNodes);
+  }
+  if (instructions) {
+    payload.instructions = {
+      role: clip(instructions.role, "Helpful classroom assistant"),
+      objective: clip(instructions.objective, "Answer questions clearly using approved classroom materials."),
+      style: clip(instructions.style, "Friendly and clear"),
+    };
   }
   return payload;
 }
@@ -111,6 +133,7 @@ export function decodeSharePayload(encoded: string): SharePayload | null {
       parsed.description ?? "",
       parsed.nodes as FlowNode[],
       Array.isArray(parsed.edges) ? parsed.edges : undefined,
+      parsed.instructions,
     );
   } catch {
     return null;

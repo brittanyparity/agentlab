@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { TestConsole, useWorkflowRun, WorkflowCanvas } from "./builderTools";
 import { payloadToEdges, payloadToNodes, sandboxHref, type SharePayload } from "./share";
+import { DEFAULT_INSTRUCTIONS } from "./workspace";
 
 export async function copyText(value: string) {
   try {
@@ -161,7 +162,7 @@ export function SandboxView({ payload }: { payload: SharePayload }) {
   const [edges, setEdges] = useState(() => payloadToEdges(payload));
   const [selected, setSelected] = useState(nodes[0]?.id ?? 0);
   const [scale, setScale] = useState(0.82);
-  const { running, logs, lastMessage, lastAnswer, run, stop, reset } = useWorkflowRun(nodes, setNodes, payload.name, edges);
+  const { running, logs, lastMessage, lastAnswer, run, stop, reset } = useWorkflowRun(nodes, setNodes, payload.name, edges, undefined, payload.instructions ?? DEFAULT_INSTRUCTIONS);
 
   return (
     <div className="builder-shell sandbox-shell">

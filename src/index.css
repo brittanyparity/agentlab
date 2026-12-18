@@ -452,6 +452,19 @@
 .canvas-empty h3 { font-size: 18px; color: #eef1f8; margin-bottom: 6px; }
 .canvas-empty p { font-size: 13px; line-height: 1.5; max-width: 390px; }
 
+.mapping-card { background: #11192c; border: 1px solid #303a51; border-radius: 8px; padding: 10px; margin-bottom: 13px; }
+.mapping-card > span, .mapping-fields > span { color: #78859c; font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+.mapping-summary, .mapping-run-note { color: #c7d0e2; font-size: 11px; line-height: 1.45; margin: 8px 0 12px; }
+.mapping-fields { display: flex; flex-direction: column; gap: 7px; margin-bottom: 13px; }
+.mapping-fields > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.mapping-fields small { color: #78859c; font-size: 10px; line-height: 1.4; }
+.mapping-check { display: flex; align-items: center; gap: 6px; background: #1a2338; border: 1px solid #35405a; border-radius: 999px; padding: 4px 8px; color: #d5dced; font-size: 11px; }
+.mapping-check input { accent-color: #756dff; }
+.mapping-card .field select, .mapping-card .field input, .config-body .field select, .config-body .field input { width: 100%; max-width: 100%; min-width: 0; }
+.mapping-explain { margin-top: 10px; }
+.answer-sources { color: #9aa6bb !important; }
+.output-preview p.mapping-run-note { margin-top: 8px; }
+
 @media (max-width: 960px) {
   .landing-hero-grid { grid-template-columns: 1fr; }
   .landing-links { display: none; }

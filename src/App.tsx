@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { COLORS, orderNodesByEdges, TestConsole, useWorkflowRun, WorkflowCanvas } from "./builderTools";
 import { APPROVED_DATASETS, type ApprovedDataset } from "./datasets";
+import {
+  datasetFieldKeys,
+  defaultMappingForNode,
+  findDatasetForNode,
+  mappingSummary,
+  nodeUsesDataset,
+  PACKET_FIELDS,
+  resolveMapping,
+  type NodeMapping,
+  type NodeRunOutput,
+  type PacketField,
+} from "./mapping";
 import { LandingPage } from "./LandingPage";
 import { copyText, InvalidSandbox, SandboxView, ShareModal } from "./sandbox";
 import { createSharePayload, defaultEdgesForNodes, readSandboxLocation, sanitizeEdges, type FlowEdge, type FlowNode } from "./share";
@@ -512,6 +524,9 @@ function ConfigPanel({
   remove,
   duplicate,
   onClose,
+  previousTitle,
+  nextTitle,
+  lastOutput,
 }: {
   node?: FlowNode;
   instructions: WorkspaceInstructions;
@@ -520,45 +535,129 @@ function ConfigPanel({
   remove: () => void;
   duplicate: () => void;
   onClose: () => void;
+  previousTitle?: string;
+  nextTitle?: string;
+  lastOutput?: NodeRunOutput;
 }) {
   const [tab, setTab] = useState("Setup");
   if (!node) return <aside className="config-panel empty"><button className="empty-panel-close" aria-label="Close configuration panel" onClick={onClose}>×</button><span>◇</span><h3>Select a node</h3><p>Add a node from the left library or select one on the canvas to inspect and configure it.</p></aside>;
   const toolSpec = findToolSpec(node.title);
-  const usesDataset = Boolean(toolSpec?.usesDataset || node.title.includes("Dataset") || node.title.includes("Resources"));
+  const usesDataset = Boolean(toolSpec?.usesDataset || nodeUsesDataset(node) || node.title.includes("Dataset") || node.title.includes("Resources"));
+  const mapping = resolveMapping(node);
+  const selectedDataset = findDatasetForNode(node) ?? (usesDataset ? APPROVED_DATASETS[0] : undefined);
+  const fieldKeys = selectedDataset ? datasetFieldKeys(selectedDataset) : [];
+  const updateMapping = (patch: Partial<NodeMapping>) => update({ mapping: { ...mapping, ...patch } });
+  const toggleField = (field: string) => {
+    const next = mapping.searchFields.includes(field)
+      ? mapping.searchFields.filter((item) => item !== field)
+      : [...mapping.searchFields, field];
+    updateMapping({ searchFields: next });
+  };
+  const togglePass = (field: PacketField) => {
+    const next = mapping.passForward.includes(field)
+      ? mapping.passForward.filter((item) => item !== field)
+      : [...mapping.passForward, field];
+    updateMapping({ passForward: next.length > 0 ? next : mapping.passForward });
+  };
   return (
     <aside className="config-panel">
       <div className="config-head"><div className="config-icon" style={{ background: `${COLORS[node.color]}22`, color: COLORS[node.color] }}>{node.icon}</div><div><h3>{node.title}</h3><p>{node.subtitle}</p></div><button aria-label="Close configuration panel" title="Close panel" onClick={onClose}>×</button></div>
       <div className="config-tabs">{["Setup", "Explain", "Output"].map((x) => <button className={tab === x ? "active" : ""} onClick={() => setTab(x)} key={x}>{x}</button>)}</div>
       <div className="config-body">
-        {tab === "Explain" ? (toolSpec ? <div className="explain-box">
-          <span>{toolSpec.icon}</span>
-          <h4>{toolSpec.groupCode ? `${toolSpec.groupCode}. ${toolSpec.groupLabel}` : toolSpec.groupLabel}</h4>
-          <p>{toolSpec.description}</p>
-          <dl className="tool-meta">
-            <div><dt>Student use</dt><dd>{toolSpec.studentUse}</dd></div>
-            <div><dt>Inputs</dt><dd>{toolSpec.inputs}</dd></div>
-            <div><dt>Output</dt><dd>{toolSpec.output}</dd></div>
-          </dl>
-          {toolSpec.guardrail && <p className="tool-guardrail">{toolSpec.guardrail}</p>}
-        </div> : <div className="explain-box"><span>✦</span><h4>Why this node matters</h4><p>This step gives your agent one clear job and explicit boundaries. Keeping steps focused makes workflows easier to test and explain.</p></div>) : tab === "Output" ? <div className="output-preview"><span>LAST SIMULATED OUTPUT</span><pre>{toolSpec ? JSON.stringify(toolSpec.sampleOutput, null, 2) : `{\n  "node": "${node.title}",\n  "status": "simulated_ok"\n}`}</pre></div> : <>
+        {tab === "Explain" ? <>
+          {toolSpec ? <div className="explain-box">
+            <span>{toolSpec.icon}</span>
+            <h4>{toolSpec.groupCode ? `${toolSpec.groupCode}. ${toolSpec.groupLabel}` : toolSpec.groupLabel}</h4>
+            <p>{toolSpec.description}</p>
+            <dl className="tool-meta">
+              <div><dt>Student use</dt><dd>{toolSpec.studentUse}</dd></div>
+              <div><dt>Inputs</dt><dd>{toolSpec.inputs}</dd></div>
+              <div><dt>Output</dt><dd>{toolSpec.output}</dd></div>
+            </dl>
+            {toolSpec.guardrail && <p className="tool-guardrail">{toolSpec.guardrail}</p>}
+          </div> : <div className="explain-box"><span>✦</span><h4>Why this node matters</h4><p>This step gives your agent one clear job and explicit boundaries. Keeping steps focused makes workflows easier to test and explain.</p></div>}
+          <div className="explain-box mapping-explain">
+            <span>⇢</span>
+            <h4>How data mapping works</h4>
+            <p>Each node receives a packet from the previous step, does one job, and passes selected results forward. Generate Response and Chat Output then compose a simulated answer from that packet. No live AI model is used.</p>
+            <p>{mappingSummary(node, previousTitle, nextTitle)}</p>
+          </div>
+        </> : tab === "Output" ? <div className="output-preview">
+          <span>LAST SIMULATED OUTPUT</span>
+          {lastOutput ? <>
+            <p className="mapping-run-note">{lastOutput.note}</p>
+            <pre>{JSON.stringify({
+              received: lastOutput.received,
+              produced: lastOutput.produced,
+              records: lastOutput.packet.records.map((record) => ({ label: record.label, dataset: record.dataset, detail: record.detail })),
+              facts: lastOutput.packet.facts,
+              notes: lastOutput.packet.notes,
+              draft: lastOutput.packet.draft,
+            }, null, 2)}</pre>
+          </> : <pre>{toolSpec ? JSON.stringify(toolSpec.sampleOutput, null, 2) : `{\n  "node": "${node.title}",\n  "status": "run_the_agent_to_see_mapped_output"\n}`}</pre>}
+        </div> : <>
           <label className="field"><span>Node name</span><input value={node.title} onChange={(e) => update({ title: e.target.value })} /></label>
           {node.title.includes("Instructions") ? <>
             <label className="field"><span>Agent role</span><input value={instructions.role} onChange={(e) => updateInstructions({ role: e.target.value })} /></label>
             <label className="field"><span>Objective</span><textarea value={instructions.objective} onChange={(e) => updateInstructions({ objective: e.target.value })} /></label>
             <label className="field"><span>Response style</span><select value={instructions.style} onChange={(e) => updateInstructions({ style: e.target.value })}><option>Friendly and clear</option><option>Concise</option><option>Step-by-step</option></select></label>
           </> : usesDataset ? (() => {
-            const selectedDataset = APPROVED_DATASETS.find((d) => node.subtitle.includes(d.name) || d.name === node.title) ?? APPROVED_DATASETS[0];
+            const dataset = selectedDataset ?? APPROVED_DATASETS[0];
             return <>
-              <label className="field"><span>Approved dataset</span><select value={selectedDataset.name} onChange={(e) => {
+              <label className="field"><span>Approved dataset</span><select value={dataset.name} onChange={(e) => {
                 const chosen = APPROVED_DATASETS.find((d) => d.name === e.target.value);
-                if (chosen) update({ subtitle: chosen.name });
+                if (chosen) update({ subtitle: chosen.name, mapping: { ...mapping, searchFields: [] } });
               }}>{APPROVED_DATASETS.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}</select></label>
-              <div className="data-access"><span>DATA ACCESS</span><p><b>Read-only</b><small>{selectedDataset.fieldCount} fields · {selectedDataset.provenance}</small><small>{selectedDataset.source}</small></p></div>
+              <div className="data-access"><span>DATA ACCESS</span><p><b>Read-only</b><small>{dataset.fieldCount} fields · {dataset.provenance}</small><small>{dataset.source}</small></p></div>
             </>;
           })() : <>
             <label className="field"><span>Description</span><textarea value={node.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></label>
-            <label className="field"><span>When this runs</span><select><option>After the previous step</option><option>Only when a condition matches</option></select></label>
           </>}
+          <div className="mapping-card">
+            <span>DATA MAPPING</span>
+            <p className="mapping-summary">{mappingSummary(node, previousTitle, nextTitle)}</p>
+            <label className="field"><span>Receives data from</span><select value={mapping.receiveFrom} onChange={(e) => updateMapping({ receiveFrom: e.target.value as NodeMapping["receiveFrom"] })}>
+              <option value="previous">Previous node</option>
+              <option value="question">User question only</option>
+              <option value="dataset">Selected dataset + previous node</option>
+            </select></label>
+            <label className="field"><span>How this node matches data</span><select value={mapping.matchMode} onChange={(e) => updateMapping({ matchMode: e.target.value as NodeMapping["matchMode"] })}>
+              <option value="keywords">Keywords from the question</option>
+              <option value="all">Keep all incoming records</option>
+              <option value="filter">Filter by text</option>
+            </select></label>
+            {mapping.matchMode === "filter" && <label className="field"><span>Filter text</span><input value={mapping.filterText} onChange={(e) => updateMapping({ filterText: e.target.value })} placeholder="Example: tutoring" /></label>}
+            {fieldKeys.length > 0 && <div className="mapping-fields">
+              <span>Fields this node can search</span>
+              <div>
+                {fieldKeys.map((field) => (
+                  <label key={field} className="mapping-check">
+                    <input type="checkbox" checked={mapping.searchFields.length === 0 || mapping.searchFields.includes(field)} onChange={() => {
+                      if (mapping.searchFields.length === 0) updateMapping({ searchFields: fieldKeys.filter((item) => item !== field) });
+                      else toggleField(field);
+                    }} />
+                    {field.replace(/_/g, " ")}
+                  </label>
+                ))}
+              </div>
+              <small>Leave every field checked to search the whole record.</small>
+            </div>}
+            <label className="field"><span>How many results to keep</span><select value={String(mapping.resultLimit)} onChange={(e) => updateMapping({ resultLimit: Number(e.target.value) })}>
+              {[1, 2, 3, 4, 5].map((count) => <option key={count} value={count}>{count}</option>)}
+            </select></label>
+            <div className="mapping-fields">
+              <span>Pass forward to the next node</span>
+              <div>
+                {PACKET_FIELDS.map((field) => (
+                  <label key={field.id} className="mapping-check">
+                    <input type="checkbox" checked={field.id === "question" || mapping.passForward.includes(field.id)} disabled={field.id === "question"} onChange={() => togglePass(field.id)} />
+                    {field.label}
+                  </label>
+                ))}
+              </div>
+              <small>The user question always stays available so later nodes can keep searching.</small>
+            </div>
+          </div>
           {toolSpec && <div className="data-access tool-spec">
             <span>TOOL DETAILS</span>
             <p className="tool-spec-desc">{toolSpec.description}</p>
@@ -569,7 +668,7 @@ function ConfigPanel({
             </dl>
             {toolSpec.guardrail && <p className="tool-guardrail">{toolSpec.guardrail}</p>}
           </div>}
-          <div className="learning-tip"><span>i</span><p><b>Builder tip</b><br />Clear names make execution traces much easier to understand.</p></div>
+          <div className="learning-tip"><span>i</span><p><b>Builder tip</b><br />Map records and facts forward. If a later node never receives them, the simulated answer cannot use that data.</p></div>
         </>}
       </div>
       <div className="config-actions"><button onClick={duplicate}>⧉ Duplicate</button><button className="danger" onClick={remove}>⌫ Delete</button></div>
@@ -596,8 +695,8 @@ function GuidedPanel({
 }) {
   const emptySteps = [
     { title: "Add a starting trigger", text: "Every agent begins with a trigger that captures what starts the workflow.", task: "Click User Message in the left library under START / TRIGGERS.", concept: "Triggers", icon: "↗", nodeId: 0 },
-    { title: "Add a dataset or safe tool", text: "Give your agent read-only data or a specialized tool to handle one clear task.", task: "Add a Dataset, Dataset Query, or tool from the TOOLS section.", concept: "Tools & Data", icon: "▤", nodeId: 0 },
-    { title: "Add an output and test", text: "Finish with Chat Output so learners can inspect the answer in the testing console.", task: "Add Chat Output, then run a sample prompt below.", concept: "Output", icon: "□", nodeId: 0 },
+    { title: "Add a dataset or safe tool", text: "Give your agent read-only data or a specialized tool to handle one clear task.", task: "Add a Dataset, Dataset Query, or tool, then open Setup and check Data mapping.", concept: "Tools & Data", icon: "▤", nodeId: 0 },
+    { title: "Map data forward and test", text: "Each node should pass the records, facts, or draft answer that later steps need.", task: "Add Chat Output, confirm it receives mapped data, then run a sample prompt.", concept: "Output", icon: "□", nodeId: 0 },
   ];
   const nodeSteps = nodes.map((node, index) => {
     const spec = findToolSpec(node.title);
@@ -605,8 +704,8 @@ function GuidedPanel({
       title: node.title,
       text: spec ? spec.description : `${node.subtitle}. This step runs in position ${index + 1} of ${nodes.length}.`,
       task: spec
-        ? `Check this tool's inputs (${spec.inputs}) and output (${spec.output}) in the Setup tab.`
-        : `Select ${node.title} on the canvas and review its settings in the Setup tab.`,
+        ? `Open Setup and map what ${node.title} receives and passes forward. Tool inputs: ${spec.inputs}.`
+        : `Select ${node.title} and use Data mapping in Setup to choose what this step receives and passes forward.`,
       concept: index === 0 ? "Start" : index === nodes.length - 1 ? "Output" : spec ? "Tool" : "Step",
       icon: node.icon,
       nodeId: node.id,
@@ -710,9 +809,10 @@ function Builder({
     });
   }, [onRecordRun]);
 
-  const { running, logs, lastAnswer, run, stop, reset } = useWorkflowRun(nodes, setNodes, name.trim() || "Untitled agent", edges, handleRunComplete);
+  const { running, logs, lastAnswer, nodeOutputs, run, stop, reset } = useWorkflowRun(nodes, setNodes, name.trim() || "Untitled agent", edges, handleRunComplete, instructions);
   const selectedNode = nodes.find((n) => n.id === selected);
   const orderedNodes = orderNodesByEdges(nodes, edges);
+  const selectedIndex = orderedNodes.findIndex((n) => n.id === selected);
 
   const editNodes: typeof setNodes = (updater) => {
     setNodes(updater);
@@ -732,7 +832,7 @@ function Builder({
       const anchor = tail ? prev.find((n) => n.id === tail.id) ?? prev[prev.length - 1] : prev[prev.length - 1];
       const x = anchor ? anchor.x + 218 : 80;
       const y = anchor ? anchor.y : 200;
-      return [...prev, { id, title, subtitle, icon, color, x, y, status: "idle" }];
+      return [...prev, { id, title, subtitle, icon, color, x, y, status: "idle", mapping: defaultMappingForNode({ id, title, subtitle }) }];
     });
     if (tail) {
       setEdges((prev) => {
@@ -784,7 +884,7 @@ function Builder({
 
   const defaultPrompt = template?.defaultPrompt ?? "Ask a test question to run through your workflow.";
   const examplePrompts = template?.examplePrompts;
-  const sharePayload = createSharePayload(name.trim() || "Untitled agent", workspace.description, nodes, edges);
+  const sharePayload = createSharePayload(name.trim() || "Untitled agent", workspace.description, nodes, edges, instructions);
 
   return (
     <div className="builder-shell">
@@ -835,7 +935,7 @@ function Builder({
               <button className={mode === "builder" ? "active" : ""} onClick={() => { setMode("builder"); setConfigOpen(true); }}>Builder</button>
               <button className={mode === "guided" ? "active" : ""} onClick={openGuided}>Guided <span>NEW</span></button>
             </div>
-            <p><span>i</span> Drag any port or line to reconnect nodes · click a line to disconnect.</p>
+            <p><span>i</span> Map data in Setup · drag ports to reconnect · click a line to disconnect.</p>
             <div className="panel-openers">
               {!libraryOpen && <button onClick={() => setLibraryOpen(true)}>☰ Nodes</button>}
               {!configOpen && <button onClick={() => setConfigOpen(true)}>◧ {mode === "guided" ? "Guide" : "Inspector"}</button>}
@@ -875,6 +975,9 @@ function Builder({
               remove={() => removeNode(selected)}
               duplicate={() => duplicateNode(selected)}
               onClose={() => setConfigOpen(false)}
+              previousTitle={selectedIndex > 0 ? orderedNodes[selectedIndex - 1]?.title : undefined}
+              nextTitle={selectedIndex >= 0 ? orderedNodes[selectedIndex + 1]?.title : undefined}
+              lastOutput={nodeOutputs[selected]}
             />)}
       </div>
       {shareOpen && <ShareModal payload={sharePayload} onClose={() => setShareOpen(false)} />}

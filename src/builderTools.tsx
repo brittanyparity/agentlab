@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type PointerEvent, type SetStateAction } from "react";
 import { defaultEdgesForNodes, type FlowEdge, type FlowNode } from "./share";
-import { simulateAnswer, stepNote, type RunLog, type SimulatedAnswer } from "./simulation";
+import type { NodeRunOutput, WorkflowInstructions } from "./mapping";
+import { simulateWorkflow, type RunLog, type SimulatedAnswer } from "./simulation";
+import { DEFAULT_INSTRUCTIONS } from "./workspace";
 
 export const COLORS: Record<string, string> = {
   violet: "#8b5cf6",
@@ -62,16 +64,20 @@ export function useWorkflowRun(
   agentName: string,
   edges?: FlowEdge[],
   onComplete?: (summary: { prompt: string; durationMs: number; steps: { title: string; note: string; time: string }[] }) => void,
+  instructions?: WorkflowInstructions,
 ) {
   const [running, setRunning] = useState(false);
   const [logs, setLogs] = useState<RunLog[]>([]);
   const [lastMessage, setLastMessage] = useState("");
   const [lastAnswer, setLastAnswer] = useState<SimulatedAnswer | null>(null);
+  const [nodeOutputs, setNodeOutputs] = useState<Record<number, NodeRunOutput>>({});
   const executionTimers = useRef<number[]>([]);
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
   const edgesRef = useRef<FlowEdge[] | undefined>(edges);
   edgesRef.current = edges;
+  const instructionsRef = useRef<WorkflowInstructions>(instructions ?? DEFAULT_INSTRUCTIONS);
+  instructionsRef.current = instructions ?? DEFAULT_INSTRUCTIONS;
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
@@ -86,13 +92,16 @@ export function useWorkflowRun(
     const activeEdges = edgesRef.current ?? defaultEdgesForNodes(rawSnapshot);
     const snapshot = orderNodesByEdges(rawSnapshot, activeEdges);
     const trimmed = message.trim();
-    const answer = simulateAnswer(trimmed, agentName);
+    const simulated = simulateWorkflow(trimmed, agentName, snapshot, instructionsRef.current);
+    const answer = simulated.answer;
+    const outputById = new Map(simulated.outputs.map((output) => [output.nodeId, output]));
     const collected: { title: string; note: string; time: string }[] = [];
     clearTimers();
     setRunning(true);
     setLogs([]);
     setLastMessage(trimmed);
     setLastAnswer(null);
+    setNodeOutputs({});
     setNodes((prev) => prev.map((node) => ({ ...node, status: "idle" })));
     snapshot.forEach((node, index) => {
       const stepMs = Math.round(80 + index * 55);
@@ -100,10 +109,12 @@ export function useWorkflowRun(
         setNodes((prev) => prev.map((item) => item.id === node.id ? { ...item, status: "running" } : item));
       }, index * 420));
       executionTimers.current.push(window.setTimeout(() => {
-        const note = stepNote(node, trimmed);
+        const output = outputById.get(node.id);
+        const note = output?.note ?? `${node.title} completed`;
         const time = `${stepMs}ms`;
         collected.push({ title: node.title, note, time });
         setNodes((prev) => prev.map((item) => item.id === node.id ? { ...item, status: "success" } : item));
+        if (output) setNodeOutputs((prev) => ({ ...prev, [node.id]: output }));
         setLogs((prev) => [...prev, {
           title: node.title,
           text: note,
@@ -132,12 +143,13 @@ export function useWorkflowRun(
     setLogs([]);
     setLastMessage("");
     setLastAnswer(null);
+    setNodeOutputs({});
     setNodes((prev) => prev.map((node) => ({ ...node, status: "idle" })));
   };
 
   useEffect(() => () => clearTimers(), []);
 
-  return { running, logs, lastMessage, lastAnswer, run, stop, reset };
+  return { running, logs, lastMessage, lastAnswer, nodeOutputs, run, stop, reset };
 }
 
 function isBranchingNode(node?: FlowNode): boolean {
@@ -756,8 +768,9 @@ export function TestConsole({
                   <span>{answer.kicker}</span>
                   <p>{answer.intro}</p>
                   {answer.items.map((item) => (
-                    <p key={item.title}><b>{item.title}</b> — {item.detail}</p>
+                    <p key={`${item.title}-${item.detail.slice(0, 24)}`}><b>{item.title}</b> — {item.detail}</p>
                   ))}
+                  {answer.sources && answer.sources.length > 0 && <p className="answer-sources"><b>Mapped sources</b> — {answer.sources.join(" · ")}</p>}
                   <small>{answer.footnote}</small>
                 </div>
               </div>

@@ -1,4 +1,5 @@
 import type { FlowEdge, FlowNode } from "./share";
+import { sanitizeMapping } from "./mapping";
 
 export type WorkspaceInstructions = {
   role: string;
@@ -180,15 +181,19 @@ export function createBlankWorkspace(existing: SavedWorkspace[]): SavedWorkspace
 }
 
 export function stripNodeStatus(nodes: FlowNode[]): Omit<FlowNode, "status">[] {
-  return nodes.map(({ id, title, subtitle, icon, color, x, y }) => ({
-    id,
-    title,
-    subtitle,
-    icon,
-    color,
-    x,
-    y,
-  }));
+  return nodes.map(({ id, title, subtitle, icon, color, x, y, mapping }) => {
+    const cleanMapping = sanitizeMapping(mapping);
+    return {
+      id,
+      title,
+      subtitle,
+      icon,
+      color,
+      x,
+      y,
+      ...(cleanMapping ? { mapping: cleanMapping } : {}),
+    };
+  });
 }
 
 export function formatRelativeTime(iso: string): string {

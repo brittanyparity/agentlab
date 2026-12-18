@@ -145,6 +145,10 @@ export const APPROVED_DATASETS: ApprovedDataset[] = [
     samples: [
       { organization: "Northside Tech Connect", category: "Technology access", service: "Free coding workshops for ages 13–18", area: "North District", contact: "Fictional example only" },
       { organization: "Harbor Learning Hub", category: "Tutoring", service: "Drop-in math and science tutoring", area: "Harbor District", contact: "Fictional example only" },
+      { organization: "Byte Back Community Lab", category: "Technology access", service: "Beginner computer and internet skills, Tuesdays at 4 PM", area: "Harbor District", contact: "Fictional example only" },
+      { organization: "Harbor Community Kitchen", category: "Food assistance", service: "Weekday evening meals, walk-ins welcome", area: "Harbor District", contact: "Fictional example only" },
+      { organization: "Eastside Food Share", category: "Food assistance", service: "Grocery boxes on Saturdays, 10 AM–1 PM", area: "Eastside", contact: "Fictional example only" },
+      { organization: "Future Ready Workshops", category: "Careers", service: "Interest surveys and pathway overviews, Wednesdays after school", area: "North District", contact: "Fictional example only" },
     ],
   },
   {
@@ -158,6 +162,10 @@ export const APPROVED_DATASETS: ApprovedDataset[] = [
     samples: [
       { title: "Environmental Data Technician", skills: "Data analysis, observation, communication", pathway: "Certificate or associate degree", industry: "Sustainability", salary_range: "Illustrative: $42k–$61k" },
       { title: "UX Accessibility Specialist", skills: "Research, inclusive design, testing", pathway: "Portfolio plus degree or certificate", industry: "Technology", salary_range: "Illustrative: $58k–$84k" },
+      { title: "Front-End Developer", skills: "Coding, HTML, CSS, JavaScript, visual design collaboration", pathway: "Portfolio plus certificate or degree", industry: "Technology", salary_range: "Illustrative: $55k–$88k" },
+      { title: "Graphic Designer", skills: "Typography, layout, illustration, client communication", pathway: "Portfolio plus certificate or degree", industry: "Design", salary_range: "Illustrative: $40k–$68k" },
+      { title: "Medical Assistant", skills: "Patient communication, records, clinic support", pathway: "Certificate program of about one year", industry: "Healthcare", salary_range: "Illustrative: $34k–$48k" },
+      { title: "Park Steward", skills: "Habitat care, public education, outdoor teamwork", pathway: "Certificate, apprenticeship, or associate degree", industry: "Conservation", salary_range: "Illustrative: $32k–$49k" },
     ],
   },
   {
@@ -171,6 +179,10 @@ export const APPROVED_DATASETS: ApprovedDataset[] = [
     samples: [
       { topic: "Retrieval practice", strategy: "Recall key ideas without looking at notes", example: "Write three facts after closing the textbook", age_range: "13–18" },
       { topic: "Spaced review", strategy: "Review material over several short sessions", example: "Practice on Monday, Wednesday, and Saturday", age_range: "13–18" },
+      { topic: "Explain it simply", strategy: "Teach the first step in your own words before moving on", example: "Describe photosynthesis as plants turning light into stored energy", age_range: "13–18" },
+      { topic: "Worked examples", strategy: "Study a solved problem, then try a similar one", example: "Follow one added-fraction example, then solve a new pair", age_range: "13–18" },
+      { topic: "Thesis planning", strategy: "Write one claim and two supporting reasons before drafting", example: "A history thesis should be specific enough to argue in the assigned length", age_range: "13–18" },
+      { topic: "Vocabulary quiz prep", strategy: "Quiz yourself on missed words and review them again later", example: "Make flashcards for ten vocabulary words before a quiz", age_range: "13–18" },
     ],
   },
   {
@@ -184,6 +196,8 @@ export const APPROVED_DATASETS: ApprovedDataset[] = [
     samples: [
       { month: "April", energy_kwh: 18420, water_gallons: 95200, recycling_rate: "48%", aqi: 37 },
       { month: "May", energy_kwh: 17680, water_gallons: 98800, recycling_rate: "51%", aqi: 42 },
+      { month: "July", energy_kwh: 22140, water_gallons: 110400, recycling_rate: "46%", aqi: 58 },
+      { month: "October", energy_kwh: 16920, water_gallons: 90110, recycling_rate: "53%", aqi: 33 },
     ],
   },
   {
@@ -197,6 +211,8 @@ export const APPROVED_DATASETS: ApprovedDataset[] = [
     samples: [
       { scenario: "First summer job", income: 640, expense: 390, category: "Transportation and savings", savings_goal: 150 },
       { scenario: "School club event", income: 900, expense: 725, category: "Supplies and venue", savings_goal: 100 },
+      { scenario: "Refurbished laptop plan", income: 520, expense: 310, category: "Transit, food, and savings", savings_goal: 200 },
+      { scenario: "Weekend barista budget", income: 860, expense: 545, category: "Family contribution and car costs", savings_goal: 180 },
     ],
   },
   {
@@ -210,6 +226,8 @@ export const APPROVED_DATASETS: ApprovedDataset[] = [
     samples: [
       { term: "Hallucination", definition: "A confident-sounding output that is unsupported or incorrect", example: "Inventing a source that does not exist", risk: "Misinformation" },
       { term: "Least privilege", definition: "Giving a system only the access needed for its task", example: "Read-only access to one approved dataset", risk: "Excessive data access" },
+      { term: "Grounding", definition: "Tying an answer to retrieved records or approved sources", example: "Citing a mapped dataset row instead of guessing", risk: "Unsupported claims" },
+      { term: "Human review", definition: "A person checks a recommendation before it is treated as final", example: "A teacher reviews career suggestions for fairness", risk: "Unchecked bias" },
     ],
   },
   {
